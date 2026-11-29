@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f3f0e7">
+  <meta name="description" content="Haircut Buddy — a playful browser guide for a self-haircut challenge.">
+  <meta property="og:title" content="Haircut Buddy — A μSide project">
+  <meta property="og:description" content="A webcam-guided, voice-coached self-haircut experiment.">
+  <meta property="og:type" content="website">
+  <title>Haircut Buddy — A μSide project</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header>
+    <div class="brand-trail"><a class="wordmark" href="https://muside.github.io/" aria-label="μSide homepage"><span>μ</span>Side</a><i>/</i><b>Haircut Buddy</b></div>
+    <div class="header-actions">
+      <a class="github-link" href="https://github.com/MuSide/haircut-buddy" target="_blank" rel="noopener noreferrer" aria-label="Haircut Buddy source code on GitHub">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .7a11.5 11.5 0 0 0-3.64 22.4c.58.1.79-.25.79-.56v-2.23c-3.22.7-3.9-1.37-3.9-1.37-.52-1.34-1.28-1.7-1.28-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.57-.29-5.27-1.28-5.27-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.47.11-3.06 0 0 .97-.31 3.16 1.18A10.9 10.9 0 0 1 12 6.08c.98 0 1.96.13 2.88.39 2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.77.11 3.06.74.81 1.19 1.84 1.19 3.1 0 4.42-2.71 5.4-5.29 5.69.42.36.78 1.06.78 2.14v3.26c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg><span>GitHub</span>
+      </a>
+      <div class="language" role="group" aria-label="Language"><button data-lang="en">EN</button><button data-lang="zh">中文</button></div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="eyebrow" data-i18n="eyebrow">μSIDE · QUEST 002 · WEB TOY</div>
+      <h1>Haircut<br><em>Buddy</em></h1>
+      <p class="lead" data-i18n="lead">A playful guide for your<br>self-haircut challenge.</p>
+      <p class="intro" data-i18n="intro">A webcam marks where to cut, watches the scissors, counts each snip, and lets a voice coach talk you through the process.</p>
+      <a class="source-button" href="https://github.com/MuSide/haircut-buddy" target="_blank" rel="noopener noreferrer" data-i18n="source">View source on GitHub ↗</a>
+    </section>
+
+    <section class="demo" aria-labelledby="demo-title">
+      <div class="section-head"><p data-i18n="demoLabel">DEMO VIDEO</p><h2 id="demo-title" data-i18n="demoTitle">See it in action</h2></div>
+      <div class="video-shell">
+        <video controls playsinline preload="metadata">
+          <source src="./video.MP4" type="video/mp4">
+          <span data-i18n="videoFallback">Your browser cannot play this video.</span>
+        </video>
+      </div>
+    </section>
+
+    <section class="how" aria-labelledby="how-title">
+      <div><p class="section-label" data-i18n="howLabel">HOW TO USE</p><h2 id="how-title" data-i18n="howTitle">A mirror, a browser,<br>and a little courage.</h2></div>
+      <ol>
+        <li><span>01</span><div><h3 data-i18n="step1Title">Open it in Chrome</h3><p data-i18n="step1">Serve the project over HTTPS or localhost, then allow camera and microphone access.</p></div></li>
+        <li><span>02</span><div><h3 data-i18n="step2Title">Follow the yellow marker</h3><p data-i18n="step2">Place the scissors at the marked area. Say “OK” or press Enter when you are ready.</p></div></li>
+        <li><span>03</span><div><h3 data-i18n="step3Title">Cut slowly</h3><p data-i18n="step3">The page counts each open-and-close motion and asks whether to continue, adjust, or stop.</p></div></li>
+      </ol>
+      <aside data-i18n="safety">This is a playful prototype, not professional haircut or safety advice. Go slowly—especially near your ears.</aside>
+    </section>
+  </main>
+
+  <footer><div><b>Haircut Buddy</b><small><span data-i18n="made">Made on the</span> <a href="https://muside.github.io/">μSide</a>.</small></div><a class="github-link" href="https://github.com/MuSide/haircut-buddy" target="_blank" rel="noopener noreferrer" aria-label="Haircut Buddy source code on GitHub"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .7a11.5 11.5 0 0 0-3.64 22.4c.58.1.79-.25.79-.56v-2.23c-3.22.7-3.9-1.37-3.9-1.37-.52-1.34-1.28-1.7-1.28-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.57-.29-5.27-1.28-5.27-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.47.11-3.06 0 0 .97-.31 3.16 1.18A10.9 10.9 0 0 1 12 6.08c.98 0 1.96.13 2.88.39 2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.77.11 3.06.74.81 1.19 1.84 1.19 3.1 0 4.42-2.71 5.4-5.29 5.69.42.36.78 1.06.78 2.14v3.26c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg><span>GitHub</span></a></footer>
+  <script src="./script.js"></script>
+</body>
+</html>

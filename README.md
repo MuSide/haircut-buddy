@@ -46,6 +46,12 @@ Then open <http://localhost:8765/> in **Chrome**. It also works as-is on GitHub 
 - **Voice recognition:** uses Chrome's Web Speech API, which needs access to Google's servers. If it's unavailable, use the on-screen buttons, Enter (start / done / next) and Space (cut again).
 - **Echo:** headphones stop the recognizer from hearing the app's own voice.
 
+## Project page
+
+The lightweight μSide project page lives in `docs/`. It contains the demo video, a short usage guide, and a link back to this repository. GitHub Pages can publish it from the `main` branch's `/docs` folder at:
+
+<https://muside.github.io/haircut-buddy/>
+
 ## Tuning
 
 At the top of `index.html`, in `CFG`:
