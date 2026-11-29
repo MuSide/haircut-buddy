@@ -1,0 +1,853 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>理发小助手</title>
+<style>
+  :root { --bg:#111; --fg:#eee; }
+  body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,"PingFang SC",sans-serif; }
+  #wrap { position:relative; max-width:960px; margin:0 auto; min-height:200px; background:#000; }
+  video, canvas { width:100%; display:block; transform:scaleX(-1); } /* 镜像，像照镜子 */
+  canvas { position:absolute; left:0; top:0; height:100%; pointer-events:none; }
+  #photo { display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; z-index:1; }
+  #photoTag { display:none; position:absolute; right:12px; top:12px; z-index:2; background:#ffb020; color:#000; font-weight:700; padding:6px 12px; border-radius:8px; }
+  #hud { pointer-events:none; position:absolute; left:12px; top:12px; z-index:2; background:#000b; padding:10px 14px; border-radius:10px; font-size:20px; max-width:62%; }
+  #cue { font-size:34px; font-weight:800; margin-top:4px; min-height:42px; }
+  #count { font-size:64px; font-weight:900; color:#3ddc84; display:none; line-height:1.1; }
+  #src { font-size:13px; opacity:.75; margin-top:4px; }
+  #heard { font-size:16px; opacity:.9; margin-top:4px; }
+  #prog { height:8px; background:#333; border-radius:4px; margin-top:8px; overflow:hidden; width:260px; max-width:100%; }
+  #prog > div { height:100%; width:0; background:#3ddc84; transition:width .2s linear; }
+  .bar { position:relative; z-index:2; padding:10px 16px 0; display:flex; gap:8px; flex-wrap:wrap; justify-content:center; align-items:center; }
+  button, select { font-size:16px; padding:8px 14px; border-radius:8px; border:0; cursor:pointer; }
+  .big { font-size:20px; padding:12px 22px; }
+  #goNow, #doneNow, [data-intent=next] { background:#3ddc84; }
+  [data-intent=again], [data-intent=more] { background:#ffb020; }
+  #checkBar, #goBar, #cutBar { display:none; }
+  label { font-size:14px; opacity:.8; }
+  #note { text-align:center; opacity:.6; font-size:13px; padding:12px 16px 16px; line-height:1.7; }
+  /* ---------- 趣味效果 ---------- */
+  #photoTag { top:56px; }
+  #fx { position:absolute; inset:0; pointer-events:none; z-index:3; overflow:hidden; }
+  .pop { position:absolute; font-weight:900; font-size:44px; color:#fff; -webkit-text-stroke:2px #000; paint-order:stroke fill;
+         text-shadow:0 4px 0 #0008; white-space:nowrap; animation:pop 1.1s ease-out forwards; }
+  .pop.big { font-size:68px; color:#ffe14d; }
+  .pop.mid { font-size:52px; color:#7ef7b0; }
+  @keyframes pop {
+    0%   { opacity:0; transform:translate(-50%,-50%) scale(.3) rotate(var(--r,0deg)); }
+    15%  { opacity:1; transform:translate(-50%,-50%) scale(1.25) rotate(var(--r,0deg)); }
+    30%  { transform:translate(-50%,-50%) scale(1) rotate(var(--r,0deg)); }
+    100% { opacity:0; transform:translate(-50%,-170%) scale(1) rotate(var(--r,0deg)); } }
+  #count { transform-origin:left center; }
+  #count.bump { animation:bump .25s ease-out; }
+  @keyframes bump { 0% { transform:scale(1.45); color:#fff; } 100% { transform:scale(1); } }
+  #sub { display:none; position:absolute; left:50%; bottom:7%; transform:translateX(-50%); z-index:3; width:max-content; max-width:92%;
+         text-align:center; font-size:36px; font-weight:900; color:#ffe14d; -webkit-text-stroke:2px #000; paint-order:stroke fill; pointer-events:none; }
+  #timer { display:none; position:absolute; right:12px; top:12px; z-index:2; background:#000b; padding:6px 12px; border-radius:8px; font-size:20px; font-variant-numeric:tabular-nums; }
+  #mark { display:none; position:absolute; left:12px; bottom:12px; z-index:2; font-size:15px; font-weight:800; background:#e53935cc; padding:4px 10px; border-radius:6px; }
+  #flash { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:4; }
+  #flash.on { animation:flash .5s ease-out; }
+  @keyframes flash { 0% { opacity:.9; } 100% { opacity:0; } }
+  #title { display:none; position:absolute; inset:0; z-index:5; flex-direction:column; align-items:center; justify-content:center; background:radial-gradient(#0007,#000e); pointer-events:none; }
+  #title h1 { margin:0; font-size:76px; color:#ffe14d; -webkit-text-stroke:3px #000; paint-order:stroke fill; animation:zoomIn .6s ease-out; }
+  #title p { font-size:22px; margin:10px 0 0; }
+  #title .cd { font-size:110px; font-weight:900; margin-top:12px; animation:zoomIn .4s ease-out; }
+  @keyframes zoomIn { 0% { transform:scale(.2); opacity:0; } 70% { transform:scale(1.1); opacity:1; } 100% { transform:scale(1); } }
+  #report { display:none; position:absolute; right:4%; top:50%; transform:translateY(-50%); z-index:5; background:#111e; border:3px solid #ffe14d;
+            border-radius:16px; padding:18px 26px; text-align:center; min-width:260px; animation:zoomIn .5s ease-out; }
+  #report h2 { margin:0 0 6px; color:#ffe14d; font-size:28px; }
+  #report .stars { font-size:38px; letter-spacing:4px; }
+  #report .ttl { font-size:26px; font-weight:900; margin:6px 0 10px; color:#7ef7b0; }
+  #report .rows { font-size:18px; line-height:1.7; }
+  #report .hint { font-size:12px; opacity:.6; margin-top:10px; }
+  #recBtn { position:absolute; right:10px; bottom:10px; z-index:6; font-size:14px; padding:6px 10px; background:#000a; color:#fff; }
+  body.rec #recBtn { opacity:.25; }
+  body.rec #sub, body.rec #mark { display:block; }
+  body.ended #sub { display:none !important; }
+  body.rec #cue, body.rec .cfg, body.rec #note { display:none; }
+  @media (max-width:640px) { .pop { font-size:30px; } .pop.big { font-size:44px; } #sub { font-size:22px; } #title h1 { font-size:44px; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <video id="v" autoplay playsinline muted></video>
+  <canvas id="c"></canvas>
+  <img id="photo" alt="后脑照片">
+  <div id="photoTag">后脑照片</div>
+  <div id="hud">
+    <div id="step">脚本加载中…</div>
+    <div id="cue"></div>
+    <div id="count"></div>
+    <div id="prog"><div></div></div>
+    <div id="heard"></div>
+    <div id="src"></div>
+  </div>
+  <div id="timer"></div>
+  <div id="mark">✂️ 自剪挑战</div>
+  <div id="fx"></div>
+  <div id="sub"></div>
+  <div id="flash"></div>
+  <div id="title"><h1>✂️ 自剪挑战</h1><p id="titleSub"></p><div class="cd" id="cd"></div></div>
+  <div id="report"><h2>📋 理发报告</h2><div class="stars" id="rStars"></div><div class="ttl" id="rTitle"></div><div class="rows" id="rRows"></div><div class="hint">刷新页面可以再来一次</div></div>
+  <button id="recBtn" title="简洁画面：隐藏设置，显示大字幕，方便用 Mac 录屏（快捷键 R）">🎬 简洁画面</button>
+</div>
+<div class="bar" id="goBar"><button id="goNow" class="big">✓ 好了，开始剪（回车）</button></div>
+<div class="bar" id="cutBar"><button id="doneNow" class="big">✓ 剪完了（回车）</button><button id="plusOne">+1 下</button></div>
+<div class="bar" id="checkBar">
+  <button class="big" data-intent="next">可以啦（回车）</button>
+  <button class="big" data-intent="again">再短一点（空格）</button>
+  <button data-intent="light">稍微修一下</button>
+  <button data-intent="uneven">不太齐</button>
+  <button data-intent="more">多剪几下</button>
+  <button data-intent="prev">回上一步</button>
+  <button data-intent="end">不剪了</button>
+</div>
+<div class="bar cfg">
+  <button id="start">开始</button>
+  <button id="skip">跳过这步</button>
+  <button id="pause">暂停</button>
+</div>
+<div class="bar cfg">
+  <label>风格</label><select id="style"></select>
+  <label>声音</label><select id="voice"><option value="">系统默认</option></select>
+  <button id="test">试听</button>
+  <button id="mute">语音：开</button>
+  <button id="beepBtn">音效：开</button>
+</div>
+<div id="note">
+  <b>流程：</b>画面上用黄圈标出要剪的位置 → 你把剪刀放过去，说<b>「好了 / OK」</b>→ 提示「剪 N 下」，<b>程序看你的手指：剪刀张开再合上 = 一刀</b>，每剪一刀报一个数（看不到手时说「好了」结束）→ 问你感觉怎么样。<br>
+  <b>剪完可以说：</b>「可以啦」下一步 ·「再短一点」再来一遍 ·「稍微修一下」轻剪几下 ·「不太齐」修平 ·「多剪几下」·「回上一步」·「等一下」暂停 ·「不剪了」结束。<br>
+  每个部位剪的次数不同；再来一遍时会少剪几下。后脑不用对黄圈：转过身就自动开始数，剪完拍照，转回来看照片再决定。剪耳朵附近请慢一点。<br>
+  <b>录视频：</b>用 Mac 自带录屏（Cmd+Shift+5）就行。按 <b>R</b> 或右下角「🎬 简洁画面」可以隐藏设置、显示大字幕和计时，录出来更干净。推荐风格：体育解说 / 武侠 / 毒舌评委。
+</div>
+
+<script>
+  window.addEventListener('error', e => { document.getElementById('step').textContent = '脚本错误：' + e.message; });
+  setTimeout(() => { if (!window.__barberReady) document.getElementById('step').textContent = '脚本没加载成功，请用本地服务器打开（见 README），不能直接双击 html 文件'; }, 5000);
+</script>
+<script type="module">
+import { FilesetResolver, FaceLandmarker, HandLandmarker } from "./vendor/vision_bundle.mjs";
+window.__barberReady = true;
+
+const $ = id => document.getElementById(id);
+const video = $('v'), canvas = $('c'), ctx = canvas.getContext('2d');
+const stepEl = $('step'), cueEl = $('cue'), countEl = $('count'), progEl = document.querySelector('#prog > div'), srcEl = $('src'), heardEl = $('heard');
+
+// ---------- 可调参数 ----------
+const CFG = {
+  bladeSize: 0.16,     // 黄圈大小（相对脸宽）
+  snipAmp: 0.12,       // 剪刀开合至少要变化多少（相对手掌长度）才算一刀；数多了调大，数少了调小
+  minSnipMs: 120,      // 开/合之间的最短间隔（防抖）
+  comboMs: 450,        // 连续 3 刀每刀间隔都小于它 → 连击
+  handLostMs: 2500,    // 多久看不到手就提示
+  turnBackMaxMs: 8000,
+};
+
+// ---------- 步骤：base = 第一遍剪几下；再来一遍按反馈调整 ----------
+const STEPS = [
+  { name: '右侧鬓角', base: 6, target: f => ({ x: f.right.x + 0.03, y: f.right.y - f.h * 0.15 }) },
+  { name: '右耳上方', base: 4, target: f => ({ x: f.right.x + 0.02, y: f.top.y + f.h * 0.15 }) },
+  { name: '左侧鬓角', base: 6, target: f => ({ x: f.left.x - 0.03,  y: f.left.y - f.h * 0.15 }) },
+  { name: '左耳上方', base: 4, target: f => ({ x: f.left.x - 0.02,  y: f.top.y + f.h * 0.15 }) },
+  { name: '头顶前额', base: 8, target: f => ({ x: f.top.x, y: f.top.y - f.h * 0.25 }) },
+  { name: '后脑',     base: 10, back: true },
+];
+// 剪完后的反馈 → 下一遍剪几下
+const INTENTS = {
+  next:   { re: /可以啦|可以了|可以|好了|行了|还行|不错|差不多|不用|够了|满意|没问题|挺好|下一|ok|okay|next/i },
+  end:    { re: /不剪了|结束|就这样吧|全部完成/ },
+  prev:   { re: /上一步|回去|返回/ },
+  uneven: { re: /不齐|不平|不对称|一边长|长短不一|参差/, strokes: b => 3 },
+  light:  { re: /稍微|一点点|修一下|轻轻|修修/, strokes: b => 2 },
+  more:   { re: /多剪|多推|多来|很长|太长|还长/, strokes: b => b + 2 },
+  again:  { re: /再短|短一|短点|还要|再剪|再来|继续|不够|没好|长/, strokes: b => Math.max(3, Math.ceil(b * 0.6)) },
+};
+const INTENT_ORDER = ['end', 'prev', 'uneven', 'light', 'more', 'next', 'again'];   // “再短一点”含“一点”，所以 light 要求“稍微/修一下”等
+const START_RE = /好了|好的|ok|okay|到了|开始|可以了|行了|来吧|剪吧/i;
+const DONE_RE = /好了|剪完|够了|停|ok|okay|完了/i;
+const PAUSE_RE = /等一下|等等|暂停|停一下/;
+const RESUME_RE = /继续|好了|开始|ok|okay/i;
+
+// ---------- 语音风格（没写的句子用“标准”的） ----------
+const NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五'];
+const cn = k => NUM[k] || String(k);
+// 数组 = 每次随机挑一句（不连着重复）。注意：剪的时候说的句子（half/lastOne/combo/idle）不能含「好了/够了/停/完了/开始」，否则会被自己的话触发
+// report(st)：st = { strokes, min, stars, title }
+const TITLES = ['剪刀战神', '镜前手艺人', '自学成才 Tony', '发型自由人', '勇气可嘉奖', '理发区新秀', '发际线守护者', '一剪不废'];
+const STYLES = {
+  standard: { label: '标准', rate: 1.3, pitch: 1,
+    start: '理发助手启动',
+    step: n => `${n}。把剪刀放到黄圈的位置，准备好了说好了`,
+    backStep: '后脑。转过身去，转好我就开始数',
+    go: k => `开始，剪${cn(k)}下`,
+    half: ['过半了', '一半了'], lastOne: ['最后一下'], combo: ['手速不错', '节奏很稳'],
+    enough: ['够了', '可以了'],
+    handLost: '看不到手了，剪完了说好了',
+    idle: ['不着急，慢慢来', '剪刀对准黄圈就行'],
+    ask: ['怎么样？', '还要短吗？'],
+    askBack: '看看照片，怎么样？',
+    again: k => `好，再剪${cn(k)}下`, light: '好，轻轻修两下', uneven: '好，把不齐的地方修平，剪三下', more: k => `好，多剪几下，${cn(k)}下`,
+    next: ['好，下一步', '好的，继续'], prev: '好，回到上一步', end: '好，今天就到这里', paused: '好，等你。说继续就接着来', resumed: '继续',
+    notHeard: '没听清。可以说可以啦，或者再短一点',
+    photo: '别动，我拍一张后脑。三，二，一', photoDone: '拍好了，转回来看看',
+    pops: ['漂亮！', '稳！', '丝滑', '咔嚓！', '👌'],
+    all: '全部完成，辛苦了',
+    report: st => `一共剪了${st.strokes}下，用时${st.min}分钟，${st.stars}颗星，称号：${st.title}` },
+
+  tony: { label: 'Tony老师', rate: 1.3, pitch: 1.1,
+    start: ['欢迎光临！今天给你整个清爽的', '来了老弟！今天想剪个啥？我看你适合清爽的'],
+    step: [n => `来，${n}。剪刀放到黄圈那儿，好了喊我`, n => `下面弄${n}，剪刀对准黄圈，好了喊我`],
+    backStep: '来，转过去弄后脑勺，转好我就开始数',
+    go: [k => `走起，剪${cn(k)}下`, k => `来，${cn(k)}下，跟着我的节奏`],
+    half: ['过半了，手法可以啊', '一半了，有我当年的风范'], lastOne: ['最后一下，收！'],
+    combo: ['哟，手速可以啊', '这手法，可以来我店里上班了'],
+    enough: ['诶，够了够了', '漂亮，收手', '停停停，可以了'], handLost: '手跑哪去了？剪完喊一声好了',
+    idle: ['咋还不动手呢，剪刀对准黄圈', '别紧张，有我在', '要不先办张卡，再动手？'],
+    ask: ['咋样？', '瞅瞅，满意不？'], askBack: '瞅瞅后面，咋样？',
+    again: k => `行，再给你收${cn(k)}下`, light: '行，轻轻带两下', uneven: '我看看，这块给你修齐了', more: k => `那多来几下，${cn(k)}下`,
+    next: ['好嘞，下一个', '完美，下一个位置'], prev: '行，回去再弄弄', end: '行，今天就这样，帅！', paused: '不急，你说继续咱再来', notHeard: '啥？你再说一遍',
+    photo: '别动啊，给你后脑勺来一张。三，二，一', photoDone: '拍好了，转过来瞅瞅',
+    pops: ['帅！', '绝了', '有型', 'Tony 认证', '咔嚓'],
+    all: '完事儿！今天这发型绝了',
+    report: st => `一共剪了${st.strokes}下，用了${st.min}分钟。我给你打${st.stars}颗星，称号${st.title}。办张卡不？充三千送三百` },
+
+  dongbei: { label: '东北老铁', rate: 1.3, pitch: 1,
+    start: '来吧，咱今儿个整个头',
+    step: n => `整${n}，剪刀怼黄圈那，整好了吱一声`, backStep: '转过去整后脑勺，转好我就数',
+    go: [k => `整！剪${cn(k)}下`, k => `削它！${cn(k)}下`],
+    half: ['整一半了，嘎嘎板正'], lastOne: ['最后一下，削它！'], combo: ['哎呀妈呀，这手速', '老铁六六六'],
+    enough: ['妥了', '齐活'], handLost: '手呢？整完了说好了',
+    idle: ['磨叽啥呢，整啊', '别墨迹，剪刀怼上去'],
+    ask: ['咋样？', '得劲不？'], askBack: '后脑勺咋样？',
+    again: k => `得嘞，再整${cn(k)}下`, light: '轻轻带两下', uneven: '整齐乎点儿，剪三下', more: k => `那就多整几下，${cn(k)}下`,
+    next: ['下一个', '妥，下一个'], prev: '回去再整整', end: '妥了，今儿就这样', paused: '等你，说继续', notHeard: '啥玩意儿？再说一遍',
+    photo: '别动弹，给后脑勺照一张。三，二，一', photoDone: '照完了，转回来瞅瞅',
+    pops: ['妥！', '板正', '666', '杠杠的'],
+    all: '齐活儿！老精神了',
+    report: st => `整了${st.strokes}下，${st.min}分钟。必须给你${st.stars}颗星，人送外号：${st.title}` },
+
+  gentle: { label: '温柔', rate: 1.1, pitch: 1.2,
+    start: '我们开始吧，不着急',
+    step: n => `接下来是${n}，把剪刀轻轻放到黄圈那里，好了告诉我`, backStep: '轻轻转过身，转好我就开始数哦',
+    go: k => `慢慢剪${cn(k)}下就好`,
+    half: ['已经一半啦，很棒'], lastOne: ['最后一下哦'], combo: ['节奏真不错呢'],
+    enough: '好啦，够了', handLost: '看不到你的手啦，剪完了说好了哦',
+    idle: ['不着急，慢慢来', '深呼吸，剪刀轻轻对准黄圈'],
+    ask: ['感觉怎么样？', '还要短一点吗？'], askBack: '看看后面，怎么样？',
+    again: k => `好的，再轻轻剪${cn(k)}下`, light: '好的，轻轻修两下', uneven: '没关系，我们把它修齐', more: k => `好的，多剪几下，${cn(k)}下`,
+    next: '很好，继续下一步', prev: '好的，回到上一步', end: '好的，今天辛苦啦', paused: '没关系，准备好了说继续', notHeard: '没听清哦，可以再说一遍吗',
+    photo: '别动哦，帮你拍一下后脑。三，二，一', photoDone: '拍好啦，转回来看看吧',
+    pops: ['真棒', '好看', '✨', '温柔一剪'],
+    all: '都完成啦，很棒哦',
+    report: st => `今天剪了${st.strokes}下，花了${st.min}分钟，给你${st.stars}颗星，你是${st.title}` },
+
+  nav: { label: '导航播报', rate: 1.25, pitch: 0.95,
+    start: '理发导航已启动',
+    step: n => `目的地：${n}。到达后请说好了`, backStep: '前方请掉头，掉头后开始计数',
+    go: k => `请修剪${cn(k)}次`,
+    half: ['已行驶一半'], lastOne: ['前方最后一次修剪'], combo: ['您已超速，请注意安全'],
+    enough: '已完成', handLost: '车辆信号丢失，完成后请说好了',
+    idle: ['请将剪刀驶入黄色区域', '前方黄圈即为目的地'],
+    ask: '请评价', askBack: '请查看后方，评价',
+    again: k => `重新规划路线，修剪${cn(k)}次`, light: '微调两次', uneven: '路面不平，正在修整', more: k => `增加修剪，${cn(k)}次`,
+    next: '前往下一目的地', prev: '返回上一目的地', end: '导航已结束', paused: '导航已暂停，说继续恢复', notHeard: '语音指令无法识别，请再说一遍',
+    photo: '正在拍摄后方路况。三，二，一', photoDone: '拍摄完成，请掉头查看',
+    pops: ['已到达', '畅通', '📍', '重新规划'],
+    all: '您已到达终点，本次理发导航结束',
+    report: st => `本次行程：修剪${st.strokes}次，耗时${st.min}分钟，评分${st.stars}星，获得称号${st.title}。感谢使用` },
+
+  sports: { label: '体育解说', rate: 1.45, pitch: 1.05,
+    start: ['观众朋友们大家好！欢迎来到自剪挑战的直播现场！', '各位观众！一场史无前例的自剪挑战，即将上演！'],
+    step: [n => `选手来到${n}！剪刀对准黄圈，准备好了说好了`, n => `下一个项目，${n}！剪刀就位，准备好了说好了`],
+    backStep: '高难度动作！选手转身挑战后脑！',
+    go: [k => `比赛开始！目标${cn(k)}下！`, k => `哨声响起！${cn(k)}下！`],
+    half: ['过半了！节奏非常稳！', '漂亮！已经过半！'], lastOne: ['最后一下！全场屏住呼吸！', '赛点！最后一下！'],
+    combo: ['连击！这手速是职业级的！', '太快了！解说都跟不上了！'],
+    enough: ['漂亮！完美收官！', '球进了！哦不，剪完了！'], handLost: '镜头丢失了选手的手！剪完说好了',
+    idle: ['选手正在调整状态', '全场观众都在等待这一剪', '选手似乎有些紧张'],
+    ask: ['选手怎么说？', '满意吗？'],
+    askBack: '看回放！怎么说？',
+    again: k => `选手不满意，申请加时！再剪${cn(k)}下`, light: '选手选择精细微调，轻剪两下', uneven: '裁判示意不齐，补剪三下', more: k => `加大力度！多剪${cn(k)}下`,
+    next: ['晋级下一轮！', '好！比赛进入下一阶段！'], prev: '回放！回到上一个位置', end: '选手主动退赛，比赛结束', paused: '比赛暂停，说继续恢复', resumed: '比赛继续！',
+    notHeard: '现场太吵了，请选手再说一遍',
+    photo: '慢镜头准备！三，二，一', photoDone: '拍到了！转身看回放',
+    pops: ['漂亮！', '好球！', '🔥', 'NICE', '进了！'],
+    all: '终场哨响！冠军诞生！',
+    report: st => `本场技术统计：总共剪了${st.strokes}下，用时${st.min}分钟，评分${st.stars}颗星！获得称号：${st.title}！`,
+    titles: ['自剪冠军', '剪刀 MVP', '全场最佳', '理发区得分王', '赛场新星'] },
+
+  wuxia: { label: '武侠', rate: 1.2, pitch: 0.9,
+    start: '少侠，今日便传你一套剪刀剑法',
+    step: n => `下一式，${n}。剑锋直指黄圈，准备好了说好了`,
+    backStep: '回身一式，后脑。转过身去',
+    go: [k => `出招！${cn(k)}式！`, k => `看剑！${cn(k)}式！`],
+    half: ['招式过半，气定神闲', '好剑法，已过半'], lastOne: ['最后一式！'], combo: ['好快的剑！', '天下武功，唯快不破！'],
+    enough: ['收剑！', '剑出无悔，收！'], handLost: '少侠的手隐入了江湖，招毕说好了',
+    idle: ['少侠为何迟迟不出手？', '心静，剑自然准'],
+    ask: ['如何？', '少侠以为如何？'], askBack: '后脑如何？',
+    again: k => `火候未到，再来${cn(k)}式`, light: '点到为止，轻拂两下', uneven: '左右失衡，补三式', more: k => `内力不足，再加${cn(k)}式`,
+    next: ['此式已成，下一式', '善，下一式'], prev: '回到上一式', end: '今日练到此处，少侠请回', paused: '少侠稍歇，说继续再战', resumed: '再战',
+    notHeard: '风声太大，少侠再说一遍',
+    photo: '定！留影一张。三，二，一', photoDone: '影已留下，转身观之',
+    pops: ['好剑！', '嗖！', '⚔️', '妙！'],
+    all: '剪刀剑法，已尽数传授于你。江湖再见',
+    report: st => `少侠今日共出${st.strokes}剑，历时${st.min}分钟，评${st.stars}星。江湖人称：${st.title}`,
+    titles: ['剪刀剑圣', '一剑断发', '头顶无影手', '江湖第一剪', '理发区独孤求败'] },
+
+  roast: { label: '毒舌评委', rate: 1.3, pitch: 1,
+    start: '我倒要看看，你能剪成什么样',
+    step: [n => `${n}。剪刀放黄圈里，这总会吧？放好了说好了`, n => `${n}。黄圈都给你画好了，再剪歪就说不过去了。准备好了说好了`],
+    backStep: '后脑，你自己都看不见，祝你好运。转过去',
+    go: [k => `剪${cn(k)}下，别多也别少`, k => `${cn(k)}下。数着点`],
+    half: ['一半了，暂时没出事故', '过半，还看得过去'], lastOne: ['最后一下，稳住，别手抖'],
+    combo: ['哟，还挺快，别剪秃了', '手速可以，脑子跟上了吗'],
+    enough: ['停，够了', '行了行了，再剪就秃了'], handLost: '手呢？藏起来干嘛，剪完说好了',
+    idle: ['还在犹豫？头发都要长回来了', '剪刀是用来剪的，不是用来看的'],
+    ask: ['自己说吧', '满意了？'], askBack: '自己看吧',
+    again: k => `还不够？那再剪${cn(k)}下`, light: '行，轻轻碰两下，别手重', uneven: '我就知道不齐，补三下', more: k => `胆子挺大，多剪${cn(k)}下`,
+    next: ['勉强过关，下一个', '就这样吧，下一个'], prev: '后悔了？回去吧', end: '放弃了？也好，及时止损', notHeard: '你说啥？大点声',
+    photo: '别动，给你留个证据。三，二，一', photoDone: '拍好了，转过来，做好心理准备',
+    pops: ['还行', '勉强', '🙄', '及格', '有点东西'],
+    all: '剪完了。说实话，比我想的好一点',
+    report: st => `剪了${st.strokes}下，${st.min}分钟。给你${st.stars}颗星，别骄傲。称号：${st.title}`,
+    titles: ['勉强及格', '有点东西', '剪刀莽夫', '意外地不错', '敢剪就是赢'] },
+};
+let style = STYLES.standard;
+const lastPick = {};
+function pickFrom(key, arr) {
+  if (arr.length < 2) return arr[0];
+  let i; do { i = Math.floor(Math.random() * arr.length); } while (i === lastPick[key]);
+  lastPick[key] = i; return arr[i];
+}
+const S = (key, ...args) => {
+  let v = style[key] ?? STYLES.standard[key];
+  if (Array.isArray(v)) v = pickFrom(key, v);
+  return typeof v === 'function' ? v(...args) : (v ?? '');
+};
+
+let step = -1, round = 1, phase = 'idle', pausedFrom = null, plannedStrokes = 0, strokes = 0;
+let cutToken = 0, turnBackSince = 0, faceSeenSince = 0, handSeenAt = 0, handLostWarned = false;
+let voiceOn = true, beepOn = true, voiceName = '';
+let lastFaceInfo = null, lastFaceAt = 0, frame = 0, lastGoal = null;
+let phaseSince = 0, idleSaid = false, strokeTimes = [], comboSaid = false;
+const stats = { startAt: 0, strokes: 0, reworks: 0 };
+
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('barber.' + k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem('barber.' + k, JSON.stringify(v)); } catch {} },
+};
+
+// ---------- 语音播报 ----------
+function speakNow(text, onEnd) {
+  if (!voiceOn) { if (onEnd) setTimeout(onEnd, 300); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'zh-CN'; u.rate = style.rate; u.pitch = style.pitch;
+  const v = speechSynthesis.getVoices().find(v => v.name === voiceName);
+  if (v) { u.voice = v; u.lang = v.lang; }
+  if (onEnd) { let done = false; const fin = () => { if (!done) { done = true; onEnd(); } };
+    u.onend = fin; u.onerror = fin; setTimeout(fin, 1000 + text.length * 350); }
+  speechSynthesis.speak(u);
+}
+function announce(text, onEnd) { cueEl.textContent = text; $('sub').textContent = text; speakNow(text, onEnd); }
+
+// ---------- 滴滴声 ----------
+let ac = null;
+function beep(freq, dur = 0.06, vol = 0.15) {
+  if (!beepOn || !ac) return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+  o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + dur);
+}
+// ---------- 音效（全是合成的，不用下载） ----------
+function tone(freq, at, dur, type = 'sine', vol = 0.15) {
+  if (!beepOn || !ac) return;
+  const t0 = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+let noiseBuf = null;
+function noise(at, dur, vol, freq) {
+  if (!beepOn || !ac) return;
+  if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t0 = ac.currentTime + at, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.8;
+  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  s.connect(f).connect(g).connect(ac.destination); s.start(t0, Math.random() * 0.5); s.stop(t0 + dur + 0.02);
+}
+const sfx = {
+  chime()   { tone(880, 0, 0.18); tone(1320, 0.1, 0.3); },
+  combo()   { [660, 880, 1100].forEach((f, i) => tone(f, i * 0.06, 0.12, 'square', 0.07)); },
+  snip()    { noise(0, 0.05, 0.25, 4000); },
+  shutter() { noise(0, 0.05, 0.5, 3000); noise(0.09, 0.05, 0.35, 2000); },
+  fanfare() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, i === 3 ? 0.7 : 0.16, 'triangle', 0.2)); },
+  applause() { for (let i = 0; i < 70; i++) noise(0.4 + Math.random() * 2.4, 0.03 + Math.random() * 0.04, 0.08 + Math.random() * 0.2, 1000 + Math.random() * 2000); },
+  countdown(n) { tone(n ? 700 : 1400, 0, n ? 0.12 : 0.35, 'square', 0.1); },
+};
+
+// ---------- 画面花字 / 碎发 / 彩带 ----------
+function popAt(xf, yf, text, cls = '') {
+  const el = document.createElement('div');
+  el.className = 'pop ' + cls; el.textContent = text;
+  el.style.left = Math.max(8, Math.min(92, xf * 100)) + '%'; el.style.top = Math.max(10, Math.min(90, yf * 100)) + '%';
+  el.style.setProperty('--r', (Math.random() * 16 - 8).toFixed(1) + 'deg');
+  $('fx').appendChild(el); setTimeout(() => el.remove(), 1200);
+}
+const parts = [];
+function spawnHair(x, y, n = 16) {
+  for (let i = 0; i < n; i++) parts.push({ hair: true, x, y, vx: (Math.random() - 0.5) * 7, vy: -Math.random() * 5 - 1, a: Math.random() * 6.3,
+    va: (Math.random() - 0.5) * 0.3, len: 8 + Math.random() * 14, life: 1, decay: 0.012 + Math.random() * 0.01, color: Math.random() < 0.7 ? '#1a1209' : '#4a3520' });
+}
+function confetti(n = 180) {
+  const cs = ['#ffe14d', '#3ddc84', '#4aa8ff', '#ff5c8a', '#ff9f1c', '#b388ff'];
+  for (let i = 0; i < n; i++) parts.push({ x: Math.random() * W(), y: -Math.random() * H() * 0.6, vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 3,
+    a: Math.random() * 6.3, va: (Math.random() - 0.5) * 0.4, len: 8 + Math.random() * 8, life: 1, decay: 0.003, color: cs[i % cs.length] });
+}
+let lastFxT = 0;
+function drawFx(t) {
+  const dt = Math.min(3, lastFxT ? (t - lastFxT) / 16.7 : 1); lastFxT = t;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    p.vy += (p.hair ? 0.35 : 0.04) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt; p.life -= p.decay * dt;
+    if (p.life <= 0 || p.y > H() + 30) { parts.splice(i, 1); continue; }
+    ctx.globalAlpha = Math.min(1, p.life * 1.5);
+    const dx = Math.cos(p.a) * p.len / 2, dy = Math.sin(p.a) * p.len / 2;
+    if (p.hair) {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#fff8'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(p.x - dx, p.y - dy); ctx.lineTo(p.x + dx, p.y + dy); ctx.stroke();
+      ctx.strokeStyle = p.color; ctx.lineWidth = 2.2; ctx.stroke();
+    } else {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.color; ctx.fillRect(-p.len / 2, -p.len / 4, p.len, p.len / 2); ctx.restore();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// =====================================================================
+//  数剪了几刀：看剪刀“张开 → 合上”
+//  - 握剪刀时拇指在一个环里，另一个环里是中指或无名指；剪一刀 = 这两根手指张开再合上
+//  - 每帧算几种“开口”：拇指尖到食指 / 中指 / 无名指指尖、拇指尖到食指根部，都除以手掌长度
+//  - 自动挑最近 1.5 秒里开合变化最大的那一组（不管你用哪根手指）
+//  - 开口从大变小超过阈值 = 剪了一刀。整只手挪动位置时开口基本不变，所以不会算
+// =====================================================================
+const SNIP_PAIRS = [[4, 8], [4, 12], [4, 16], [4, 5]];
+class SnipCounter {
+  constructor() { this.reset(); }
+  reset() { this.hist = []; this.ch = -1; this.ema = null; this.dir = 0; this.ext = null; this.lastT = 0; this.strokes = 0; this.value = null; this.open = false; this.thr = CFG.snipAmp; }
+  // feats：每组手指的开口（已除以手掌长度），t：毫秒；返回是否新剪了一刀
+  push(feats, t) {
+    this.hist.push({ f: feats, t });
+    while (this.hist.length && t - this.hist[0].t > 1500) this.hist.shift();
+    if (this.hist.length < 8) return false;
+    const sd = feats.map((_, i) => {
+      const v = this.hist.map(h => h.f[i]), m = v.reduce((a, b) => a + b, 0) / v.length;
+      return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length);
+    });
+    const best = sd.indexOf(Math.max(...sd));
+    if (this.ch < 0 || (best !== this.ch && sd[best] > sd[this.ch] * 1.5)) { this.ch = best; this.ema = null; this.dir = 0; this.ext = null; }
+    this.ema = this.ema === null ? feats[this.ch] : this.ema * 0.5 + feats[this.ch] * 0.5;   // 轻微平滑去抖
+    const s = this.ema; this.value = s;
+    const vals = this.hist.map(h => h.f[this.ch]), range = Math.max(...vals) - Math.min(...vals);
+    const thr = this.thr = Math.max(CFG.snipAmp, range * 0.35);    // 开合幅度大时阈值跟着变大，小抖动不算
+    if (this.ext === null) { this.ext = this.lo = this.hi = s; return false; }
+    if (this.dir === 0) {   // 刚开始：记下最大 / 最小开口，比最小值大出阈值 = 张开了，比最大值小了阈值 = 合上了
+      this.lo = Math.min(this.lo, s); this.hi = Math.max(this.hi, s);
+      if (s - this.lo > thr) { this.dir = 1; this.ext = s; this.open = true; this.lastT = t; return false; }
+      if (this.hi - s > thr) { this.dir = -1; this.ext = s; this.open = false; this.lastT = t; return this.snip(); }
+      return false;
+    }
+    if ((s - this.ext) * this.dir > 0) { this.ext = s; return false; }          // 继续张开 / 继续合上
+    if (Math.abs(s - this.ext) <= thr || t - this.lastT < CFG.minSnipMs) return false;
+    this.dir = -this.dir; this.ext = s; this.lastT = t; this.open = this.dir > 0;
+    return this.dir < 0 ? this.snip() : false;                                   // 从张开转为合上 = 一刀
+  }
+  snip() { this.strokes++; return true; }
+}
+const counter = new SnipCounter();
+
+// ---------- 语音识别（各阶段都在听） ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, srBroken = false;
+const LISTEN_PHASES = ['aim', 'turnaway', 'cut', 'check', 'paused'];
+function listen() {
+  if (!LISTEN_PHASES.includes(phase)) return;
+  if (!SR || srBroken) { heardEl.textContent = '（语音识别不可用，请用 回车 / 空格 / 按钮）'; return; }
+  stopListen();
+  const mode = phase;
+  rec = new SR(); rec.lang = 'zh-CN'; rec.interimResults = true; rec.continuous = true;
+  let handled = false;
+  rec.onstart = () => { heardEl.textContent = { aim: '🎤 放好了说「好了」', turnaway: '🎤 转过去就自动开始数（也可以说「好了」）', cut: '🎤 剪完可以说「好了」', check: '🎤 说说感觉：可以啦 / 再短一点 / …', paused: '🎤 说「继续」' }[mode]; };
+  rec.onresult = e => {
+    const last = e.results[e.results.length - 1], txt = last[0].transcript.trim();
+    heardEl.textContent = `🎤 听到：“${txt}”`;
+    if (handled || phase !== mode) return;
+    if (mode !== 'paused' && PAUSE_RE.test(txt)) { handled = true; pause(); return; }
+    if (mode === 'paused') { if (RESUME_RE.test(txt)) { handled = true; resume(); } return; }
+    if (mode === 'aim' || mode === 'turnaway') { if (START_RE.test(txt)) { handled = true; startCut(); } return; }
+    if (mode === 'cut') { if (DONE_RE.test(txt)) { handled = true; endCut(); } return; }
+    // check：等说完一句再判断，避免“再短一点”刚说出“再”就触发
+    const intent = classify(txt);
+    if (intent && (last.isFinal || intent === 'next')) { handled = true; choose(intent); }
+    else if (last.isFinal) { handled = true; announce(S('notHeard'), listen); }
+  };
+  rec.onerror = e => {
+    if (['not-allowed', 'service-not-allowed', 'network', 'audio-capture'].includes(e.error)) {
+      srBroken = true; heardEl.textContent = `（语音识别不可用：${e.error}。请用 回车 / 空格 / 按钮）`;
+    }
+  };
+  rec.onend = () => { if (phase === mode && !handled && !srBroken) setTimeout(listen, 250); };
+  try { rec.start(); } catch (e) { console.warn(e); }
+}
+function stopListen() { if (rec) { rec.onend = null; try { rec.abort(); } catch {} rec = null; } }
+function classify(txt) { for (const k of INTENT_ORDER) if (INTENTS[k].re.test(txt)) return k; return null; }
+
+// ---------- 流程 ----------
+function showPhoto(on) { $('photo').style.display = $('photoTag').style.display = on ? 'block' : 'none'; }
+function setPhase(p) {
+  if (p !== phase) { stopListen(); phaseSince = performance.now(); idleSaid = false; }
+  phase = p;
+  $('goBar').style.display = p === 'aim' || p === 'turnaway' ? 'flex' : 'none';
+  $('cutBar').style.display = p === 'cut' ? 'flex' : 'none';
+  $('checkBar').style.display = p === 'check' ? 'flex' : 'none';
+  countEl.style.display = p === 'cut' ? 'block' : 'none';
+  $('pause').textContent = p === 'paused' ? '继续' : '暂停';
+  if (!LISTEN_PHASES.includes(p)) heardEl.textContent = '';
+  if (p !== 'check' && p !== 'turnback') showPhoto(false);
+}
+function stepTitle() {
+  const s = STEPS[step];
+  stepEl.textContent = `第 ${step + 1}/${STEPS.length} 步：${s.name}` + (round > 1 ? `（第 ${round} 遍）` : '');
+}
+function goStep(i) {
+  cutToken++; step = i; round = 1; progEl.style.width = '0';
+  if (step >= STEPS.length) { finish(true); return; }
+  plannedStrokes = STEPS[step].base;
+  if (STEPS[step].back) lastGoal = null;
+  aimAgain(STEPS[step].back ? S('backStep') : S('step', STEPS[step].name));
+}
+function aimAgain(text) {
+  if (STEPS[step].back) { turnAway(text); return; }
+  stepTitle(); setPhase('aim');
+  announce(text, listen);    // 说完再开始听，避免听到自己
+}
+// 后脑：不用对黄圈。说完“转过身”后，看不到脸了（转过去了）就自动开始数
+let turnReadyAt = 0, noFaceSince = 0;
+function turnAway(text) {
+  stepTitle(); setPhase('turnaway'); turnReadyAt = 0; noFaceSince = 0;
+  const token = cutToken;
+  announce(text, () => { if (token === cutToken && phase === 'turnaway') { turnReadyAt = performance.now(); listen(); } });
+}
+function startCut() {
+  if (phase !== 'aim' && phase !== 'turnaway') return;
+  const k = plannedStrokes, token = ++cutToken;
+  counter.reset(); strokes = 0; handSeenAt = performance.now(); handLostWarned = false; strokeTimes = []; comboSaid = false;
+  setPhase('cut'); beep(1500, 0.12);
+  popAt(0.5, 0.42, 'GO! ×' + k, 'big');
+  countEl.textContent = `0 / ${k}`; progEl.style.width = '0';
+  announce(S('go', k), () => { if (token === cutToken && phase === 'cut') { counter.reset(); listen(); } });
+}
+function addStroke() {
+  if (phase !== 'cut') return;
+  strokes++; stats.strokes++;
+  const k = plannedStrokes, now = performance.now();
+  countEl.textContent = `${strokes} / ${k}`;
+  countEl.classList.remove('bump'); void countEl.offsetWidth; countEl.classList.add('bump');
+  progEl.style.width = Math.min(100, strokes / k * 100) + '%';
+  beep(1000, 0.05); sfx.snip();
+  // 碎发 + 花字（在手的位置；没看到手就在黄圈）
+  const tip = lastTip || lastPalm, at = tip ? { x: tip.x / W(), y: tip.y / H() } : lastGoal ? lastGoal.g : { x: 0.5, y: 0.4 };
+  spawnHair(at.x * W(), at.y * H());
+  popAt(at.x + 0.06, at.y - 0.08, Math.random() < 0.3 ? S('pops') : '+' + strokes);
+  // 连击：连续 3 下都很快
+  strokeTimes.push(now);
+  const fast = strokeTimes.length >= 3 && strokeTimes.slice(-3).every((v, i, a) => !i || v - a[i - 1] < CFG.comboMs);
+  if (strokes >= k) { endCut(); return; }
+  let say = cn(strokes);
+  if (fast && !comboSaid) { comboSaid = true; sfx.combo(); popAt(0.5, 0.3, `COMBO ×${strokes} 🔥`, 'big'); say += '，' + S('combo'); }
+  else if (strokes === k - 1 && k >= 4) say += '，' + S('lastOne');
+  else if (strokes === Math.ceil(k / 2) && k >= 6) say += '，' + S('half');
+  speakNow(say);
+}
+function endCut() {
+  if (phase !== 'cut') return;
+  const token = cutToken, back = STEPS[step].back;
+  setPhase('wait'); beep(1500, 0.15); sfx.chime();
+  popAt(0.5, 0.4, '✓ ' + strokes + ' 下', 'mid');
+  announce(S('enough'), () => { if (token === cutToken) back ? takeBackPhoto() : askFeedback(); });
+}
+function takeBackPhoto() {
+  const token = cutToken;
+  setPhase('photo');
+  announce(S('photo'), () => {
+    if (token !== cutToken) return;
+    const c = document.createElement('canvas');
+    c.width = video.videoWidth; c.height = video.videoHeight;
+    c.getContext('2d').drawImage(video, 0, 0);
+    $('photo').src = c.toDataURL('image/jpeg', 0.85);
+    sfx.shutter(); const fl = $('flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
+    turnBackSince = performance.now(); faceSeenSince = 0;
+    setPhase('turnback');
+    announce(S('photoDone'));
+  });
+}
+function askFeedback() {
+  const back = STEPS[step].back;
+  setPhase('check');
+  if (back) showPhoto(true);
+  announce(back ? S('askBack') : S('ask', STEPS[step].name), listen);
+}
+function choose(intent) {
+  if (phase !== 'check') return;
+  stopListen();
+  const base = STEPS[step].base, back = STEPS[step].back;
+  if (intent === 'next') { setPhase('wait'); sfx.chime(); popAt(0.5, 0.4, `✓ ${STEPS[step].name} 过关`, 'big'); announce(S('next'), () => goStep(step + 1)); return; }
+  if (intent === 'end')  { setPhase('wait'); announce(S('end'), () => finish(false)); return; }
+  if (intent === 'prev') { setPhase('wait'); announce(S('prev'), () => goStep(Math.max(0, step - 1))); return; }
+  plannedStrokes = INTENTS[intent].strokes(base);
+  round++; stats.reworks++;
+  popAt(0.5, 0.4, { again: '🔁 再来一遍', light: '🪶 轻修', uneven: '📏 修齐', more: '➕ 加量' }[intent] + ' ×' + plannedStrokes, 'mid');
+  const say = intent === 'again' ? S('again', plannedStrokes) : intent === 'more' ? S('more', plannedStrokes) : S(intent);
+  aimAgain(say + '。' + (back ? S('backStep') : '放好了说好了'));
+}
+// ---------- 片头 & 结尾报告 ----------
+function showTitle(then) {
+  const t = $('title'), cd = $('cd');
+  $('titleSub').textContent = `今日理发师：${style.label} · ${new Date().toLocaleDateString('zh-CN')}`;
+  t.style.display = 'flex'; cd.textContent = '';
+  const seq = [3, 2, 1, 0];
+  seq.forEach((n, i) => setTimeout(() => {
+    cd.textContent = n ? n : '✂️ 开剪！'; cd.style.animation = 'none'; void cd.offsetWidth; cd.style.animation = '';
+    sfx.countdown(n); speakNow(n ? cn(n) : '开剪');
+  }, 1200 + i * 800));
+  setTimeout(() => { t.style.display = 'none'; stats.startAt = performance.now(); $('timer').style.display = 'block'; then(); }, 1200 + seq.length * 800 + 400);
+}
+function finish(complete) {
+  setPhase('done'); stopListen();
+  stepEl.textContent = complete ? '🎉 完成！' : '结束';
+  const sec = Math.round((performance.now() - (stats.startAt || performance.now())) / 1000);
+  const stars = Math.max(3, Math.min(5, 5 - Math.floor(stats.reworks / 3) - (complete ? 0 : 1)));
+  const titles = style.titles || TITLES, title = titles[Math.floor(Math.random() * titles.length)];
+  const st = { strokes: stats.strokes, min: Math.max(1, Math.round(sec / 60)), stars, title };
+  $('rStars').textContent = '★'.repeat(stars) + '☆'.repeat(5 - stars);
+  $('rTitle').textContent = '「' + title + '」';
+  $('rRows').textContent = '';
+  for (const line of [`⏱ 用时 ${Math.floor(sec / 60)}分${String(sec % 60).padStart(2, '0')}秒`, `✂️ 一共剪了 ${stats.strokes} 下`,
+                      `🔁 返工 ${stats.reworks} 次`, `🎙 理发师：${style.label}`]) {
+    const d = document.createElement('div'); d.textContent = line; $('rRows').appendChild(d);
+  }
+  $('report').style.display = 'block'; document.body.classList.add('ended');
+  confetti(); sfx.fanfare(); sfx.applause();
+  announce((complete ? S('all') + '。' : '') + S('report', st));
+}
+function pause() { if (phase === 'paused' || !LISTEN_PHASES.includes(phase)) return; pausedFrom = phase; cutToken++; setPhase('paused'); announce(S('paused'), listen); }
+function resume() {
+  if (phase !== 'paused') return;
+  const from = pausedFrom; pausedFrom = null;
+  if (from === 'check') { askFeedback(); return; }
+  if (STEPS[step].back) { turnAway(S('resumed') + '。' + S('backStep')); return; }
+  setPhase('aim'); stepTitle(); announce(S('resumed') + '。' + S('step', STEPS[step].name), listen);
+}
+
+// ---------- 模型 ----------
+let face, hand;
+async function makeModels(fs, delegate) {
+  face = await FaceLandmarker.createFromOptions(fs, {
+    baseOptions: { modelAssetPath: "./vendor/face_landmarker.task", delegate }, runningMode: "VIDEO", numFaces: 1 });
+  hand = await HandLandmarker.createFromOptions(fs, {
+    baseOptions: { modelAssetPath: "./vendor/hand_landmarker.task", delegate }, runningMode: "VIDEO", numHands: 2 });
+}
+async function init() {
+  stepEl.textContent = '① 正在打开摄像头…';
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('浏览器不支持摄像头（请用 Chrome，并通过 localhost 或 https 打开）');
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+  } catch (e) {
+    const tip = { NotAllowedError: '摄像头权限被拒绝：地址栏左侧图标→摄像头→允许；并检查 系统设置→隐私与安全性→摄像头 已勾选 Chrome（勾选后需 Cmd+Q 重启 Chrome）',
+                  NotFoundError: '没有找到摄像头', NotReadableError: '摄像头被其他程序占用（关掉 Zoom/FaceTime 等）' }[e.name];
+    throw new Error(tip || `${e.name}: ${e.message}`);
+  }
+  await video.play();
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  stepEl.textContent = '② 正在加载识别模型…';
+  const fs = await FilesetResolver.forVisionTasks("./vendor/wasm");
+  try { await makeModels(fs, "GPU"); } catch (e) { console.warn('GPU 失败，改用 CPU', e); await makeModels(fs, "CPU"); }
+  requestAnimationFrame(loop);
+}
+
+// ---------- 坐标（画面坐标：镜像后 0..1） ----------
+const m = p => ({ x: 1 - p.x, y: p.y });
+const W = () => canvas.width, H = () => canvas.height;
+function faceInfo(lm) {
+  const a = m(lm[234]), b = m(lm[454]);
+  const right = a.x > b.x ? a : b, left = a.x > b.x ? b : a;
+  const top = m(lm[10]), chin = m(lm[152]);
+  return { left, right, top, chin, w: right.x - left.x, h: chin.y - top.y };
+}
+function palmPx(L) {   // 手掌中心（像素）+ 手掌长度
+  const ids = [0, 5, 9, 13, 17]; let x = 0, y = 0;
+  for (const i of ids) { x += L[i].x; y += L[i].y; }
+  return { p: { x: (1 - x / ids.length) * W(), y: y / ids.length * H() },
+           scale: Math.hypot((L[9].x - L[0].x) * W(), (L[9].y - L[0].y) * H()) };
+}
+
+// ---------- 主循环 ----------
+let lastVideoTime = -1, lastPalm = null, lastTip = null;
+function loop() {
+  requestAnimationFrame(loop);
+  if (video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  const t = performance.now(); frame++;
+  ctx.clearRect(0, 0, W(), H());
+  ctx.save(); ctx.translate(W(), 0); ctx.scale(-1, 1);
+  const s = STEPS[step];
+
+  // 找脸（为了标黄圈；后脑步骤 & 拍照后等你转回来也要用）
+  if (stats.startAt && phase !== 'done') {
+    const sec = Math.floor((t - stats.startAt) / 1000);
+    $('timer').textContent = `⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  }
+  // 等太久没说“好了”：随口吐槽一句（先停听，免得听到自己）
+  if (phase === 'aim' && !idleSaid && t - phaseSince > 12000) { idleSaid = true; stopListen(); announce(S('idle'), listen); }
+
+  if ((phase === 'aim' || phase === 'turnaway' || phase === 'turnback' || phase === 'cut' || phase === 'done') && frame % 2 === 0) {
+    const fr = face.detectForVideo(video, t);
+    if (fr.faceLandmarks?.[0]) { lastFaceInfo = faceInfo(fr.faceLandmarks[0]); lastFaceAt = t; }
+  }
+  const f = t - lastFaceAt < 400 ? lastFaceInfo : null;
+
+  if (phase === 'turnback') {
+    if (f) { if (!faceSeenSince) faceSeenSince = t; } else faceSeenSince = 0;
+    if ((faceSeenSince && t - faceSeenSince > 600) || t - turnBackSince > CFG.turnBackMaxMs) askFeedback();
+    drawFx(t); ctx.restore(); return;
+  }
+  // 后脑：转过去（看不到脸 0.7 秒）就开始数；5 秒还没判断出来也直接开始
+  if (phase === 'turnaway') {
+    if (f) noFaceSince = 0; else if (!noFaceSince) noFaceSince = t;
+    if (turnReadyAt && ((noFaceSince && t - noFaceSince > 700) || t - turnReadyAt > 5000)) startCut();
+    srcEl.textContent = f ? '等你转过去…' : '已转身，马上开始数';
+    drawFx(t); ctx.restore(); return;
+  }
+  // 完成：头顶戴个皇冠
+  if (phase === 'done' && f) {
+    const sz = f.w * W() * 0.55;
+    ctx.save(); ctx.font = `${sz}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText('👑', f.top.x * W(), (f.top.y - f.h * 0.35) * H() + Math.sin(t / 250) * 6); ctx.restore();
+  }
+
+  // 黄圈：只标位置，不检测是否到达
+  if (s && !s.back && (phase === 'aim' || phase === 'cut')) {
+    if (f) lastGoal = { g: s.target(f), R: f.w * CFG.bladeSize };
+    if (lastGoal) target(lastGoal.g, lastGoal.R, t, phase === 'cut' ? '#3ddc84' : '#ffb020', phase === 'aim');
+    if (phase === 'aim' && !f) cueEl.textContent = '看不到脸，正对镜头';
+  }
+
+  // 剪的时候：看手数次数
+  if (phase === 'cut') {
+    const hands = hand.detectForVideo(video, t).landmarks || [];
+    let best = null;
+    for (const L of hands) {
+      const hp = { ...palmPx(L), L };
+      const ref = lastPalm || (lastGoal && !s.back ? { x: lastGoal.g.x * W(), y: lastGoal.g.y * H() } : null);
+      if (!best || (ref && Math.hypot(hp.p.x - ref.x, hp.p.y - ref.y) < Math.hypot(best.p.x - ref.x, best.p.y - ref.y))) best = hp;
+    }
+    if (best) {
+      lastPalm = best.p; handSeenAt = t; handLostWarned = false;
+      const fe = snipFeats(best.L);
+      const hit = counter.push(fe, t);
+      drawSnip(best.L);
+      if (hit) addStroke();
+      srcEl.textContent = '正在数：剪刀张开再合上 = 一刀';
+    } else {
+      lastPalm = null; lastTip = null;
+      if (t - handSeenAt > CFG.handLostMs && !handLostWarned) { handLostWarned = true; announce(S('handLost')); }
+      srcEl.textContent = '看不到手（剪完说「好了」或按回车）';
+    }
+  }
+  drawFx(t);
+  ctx.restore();
+}
+
+// ---------- 绘制 ----------
+function target(g, r, t, color, pulse) {
+  const x = g.x * W(), y = g.y * H(), rr = r * W() * (pulse ? 1 + 0.06 * Math.sin(t / 150) : 1);
+  ctx.lineWidth = 5; ctx.strokeStyle = color;
+  ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = color + '40'; ctx.fill();
+  ctx.lineWidth = 3; ctx.beginPath();
+  ctx.moveTo(x - rr * 0.5, y); ctx.lineTo(x + rr * 0.5, y); ctx.moveTo(x, y - rr * 0.5); ctx.lineTo(x, y + rr * 0.5); ctx.stroke();
+}
+function snipFeats(L) {   // 各组手指的开口 / 手掌长度（带深度 z，手转了也比较稳）
+  const P = i => ({ x: L[i].x * W(), y: L[i].y * H(), z: (L[i].z || 0) * W() });
+  const d = (a, b) => { const p = P(a), q = P(b); return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z); };
+  const scale = d(0, 9) || 1;
+  return SNIP_PAIRS.map(([a, b]) => d(a, b) / scale);
+}
+function drawSnip(L) {   // 画出正在看的两根手指：绿 = 张开，黄 = 合上；旁边一根开合条
+  if (counter.ch < 0) return;
+  const [a, b] = SNIP_PAIRS[counter.ch];
+  const pa = { x: (1 - L[a].x) * W(), y: L[a].y * H() }, pb = { x: (1 - L[b].x) * W(), y: L[b].y * H() };
+  lastTip = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
+  const col = counter.open ? '#3ddc84' : '#ffb020';
+  ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+  for (const q of [pa, pb]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(q.x, q.y, 9, 0, Math.PI * 2); ctx.fill(); }
+  const v = Math.max(0, Math.min(1, (counter.value ?? 0) / 1.2)), bx = Math.max(pa.x, pb.x) + 30, by = Math.min(pa.y, pb.y), bh = 90;
+  ctx.fillStyle = '#0008'; ctx.fillRect(bx, by, 14, bh);
+  ctx.fillStyle = col; ctx.fillRect(bx, by + bh * (1 - v), 14, bh * v);
+}
+
+// ---------- 设置 ----------
+for (const [k, v] of Object.entries(STYLES)) $('style').add(new Option(v.label, k));
+const savedStyle = store.get('style'); if (STYLES[savedStyle]) { style = STYLES[savedStyle]; $('style').value = savedStyle; }
+$('style').onchange = e => { style = STYLES[e.target.value]; store.set('style', e.target.value); speakNow(S('start')); };
+voiceName = store.get('voice') || '';
+function fillVoices() {
+  const sel = $('voice'), vs = speechSynthesis.getVoices().filter(v => /^zh|^yue|^cmn/i.test(v.lang));
+  sel.length = 1;
+  for (const v of vs) sel.add(new Option(`${v.name}（${v.lang}）`, v.name));
+  sel.value = vs.some(v => v.name === voiceName) ? voiceName : '';
+}
+fillVoices(); speechSynthesis.onvoiceschanged = fillVoices;
+$('voice').onchange = e => { voiceName = e.target.value; store.set('voice', voiceName); speakNow(S('go', 6)); };
+$('test').onclick = () => speakNow(S('start') + '。' + S('go', 6) + '。三，' + S('half') + '。五，' + S('lastOne') + '。' + S('enough'));
+
+// ---------- 按钮 / 键盘 ----------
+$('start').onclick = async () => {
+  $('start').disabled = true;
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  speakNow(S('start'));
+  try { await init(); stepEl.textContent = '✂️ 自剪挑战'; showTitle(() => goStep(0)); }
+  catch (e) { console.error(e); stepEl.textContent = '出错：' + e.message; $('start').disabled = false; }
+};
+$('goNow').onclick = startCut;
+$('doneNow').onclick = endCut;
+$('plusOne').onclick = addStroke;
+document.querySelectorAll('[data-intent]').forEach(b => b.onclick = () => choose(b.dataset.intent));
+$('skip').onclick = () => { speechSynthesis.cancel(); if (phase !== 'idle') goStep(step + 1); };
+$('pause').onclick = () => phase === 'paused' ? resume() : pause();
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT' || e.repeat) return;
+  if (e.code === 'Enter') {
+    e.preventDefault();
+    if (phase === 'aim' || phase === 'turnaway') startCut(); else if (phase === 'cut') endCut(); else if (phase === 'check') choose('next'); else if (phase === 'paused') resume();
+  }
+  if (e.code === 'Space' && phase === 'check') { e.preventDefault(); choose('again'); }
+  if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) toggleRec();
+});
+function toggleRec(on = !document.body.classList.contains('rec')) {
+  document.body.classList.toggle('rec', on); store.set('rec', on);
+  $('recBtn').textContent = on ? '🎬 退出简洁画面（R）' : '🎬 简洁画面';
+}
+$('recBtn').onclick = () => toggleRec();
+if (store.get('rec')) toggleRec(true);
+$('mute').onclick = e => { voiceOn = !voiceOn; e.target.textContent = voiceOn ? '语音：开' : '语音：关'; speechSynthesis.cancel(); };
+$('beepBtn').onclick = e => { beepOn = !beepOn; e.target.textContent = beepOn ? '滴滴声：开' : '滴滴声：关'; };
+window.__barberTest = { SnipCounter, classify, INTENTS, CFG, STYLES, S, setStyle: k => { style = STYLES[k]; }, popAt, confetti, finish, showTitle, goStep, startCut, addStroke, choose, DONE_RE, START_RE, PAUSE_RE, get phase() { return phase; } };
+stepEl.textContent = '准备好了，点击「开始」';
+</script>
+</body>
+</html>
